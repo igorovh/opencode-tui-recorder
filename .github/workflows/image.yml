@@ -1,0 +1,75 @@
+name: Image
+
+# Builds the image for tidy's demo extras, records in it the way tidy does, and publishes it from main.
+on:
+  push:
+    branches: [main]
+    paths: [image/**, bun.lock, .github/workflows/image.yml]
+  pull_request:
+    paths: [image/**, bun.lock, .github/workflows/image.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/igorovh/opencode-tui-recorder
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --quiet --file image/Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --tag "$IMAGE:1" .
+      - name: record as an unprivileged user without network, like tidy's steps
+        env:
+          OPENCODE_VERSION: 2.6.7
+        run: |
+          docker images "$IMAGE"
+          time docker run --name setup -v "$PWD:/work" -w /work "$IMAGE:1" bash -ec '
+            install-opencode "$0"
+            bun install --frozen-lockfile > /dev/null
+            bunx playwright install --only-shell chromium
+            chown -R 1001:1001 /work' "$OPENCODE_VERSION"
+          docker commit --quiet setup recorded
+          docker run --rm --init --user 1001:1001 --cap-drop ALL --network none -e HOME=/tmp -v "$PWD:/work" -w /work/example recorded bash -ec '
+            opencode --version
+            bun ../src/cli.ts record --out demo.gif --step "type hello" --step "expect hello"
+            test -s demo.gif'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-demo
+          path: example/demo.gif
+      - if: github.event_name != 'pull_request'
+        run: docker save "$IMAGE:1" | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+
+  # A separate job, so nothing that ran in the test can use the write token.
+  publish:
+    needs: image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker load --input image.tar.gz
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker tag "$IMAGE:1" "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push --quiet "$IMAGE:1"
+          docker push --quiet "$IMAGE:sha-${GITHUB_SHA::7}"

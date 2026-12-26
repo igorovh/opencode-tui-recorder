@@ -1,0 +1,11 @@
+#!/bin/sh
+# Installs one OpenCode build: install-opencode 2.6.7
+# `npm install @opencode/cli` downloads every Linux build, about 480 MB. npm pack checks npm's hash.
+set -eu
+package=cli-linux-x64
+grep -qw avx2 /proc/cpuinfo || package=cli-linux-x64-baseline
+dir=$(mktemp -d)
+cd "$dir"
+tar -xzf "$(npm pack --silent "@opencode/$package@$1")"
+install -m 755 package/bin/opencode /usr/local/bin/opencode
+cd / && rm -rf "$dir"

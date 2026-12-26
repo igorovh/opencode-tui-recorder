@@ -113,16 +113,14 @@ review:
   extras:
     - name: Demo
       when: ["src/**"]
-      image: node:22-bookworm
+      image: ghcr.io/igorovh/opencode-tui-recorder:1
       before: pr-tools
       setup: |
-        apt-get update -qq && apt-get install -y -qq ffmpeg > /dev/null
-        curl -fsSL -o /usr/local/bin/ttyd https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 && chmod +x /usr/local/bin/ttyd
-        npm install --global --loglevel=error bun @opencode/cli > /dev/null
+        install-opencode 2.6.7
         bun install --frozen-lockfile > /dev/null
         if [ -n "$TIDY_BASE" ]; then (cd "$TIDY_BASE" && bun install --frozen-lockfile > /dev/null); fi
-        # Steps run as an unprivileged user, so Chromium goes where everyone can read it.
-        PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright bunx playwright install --with-deps chromium > /dev/null
+        # Downloads nothing when your Playwright version matches the image's.
+        bunx playwright install --only-shell chromium > /dev/null
       interactive:
         start: ["./node_modules/.bin/opencode-tui-recorder", "tui", "serve"]
         steps:
@@ -133,6 +131,9 @@ review:
           rec-start: ["./node_modules/.bin/opencode-tui-recorder", "tui", "rec-start"]
           rec-stop: ["./node_modules/.bin/opencode-tui-recorder", "tui", "rec-stop", "--out", "{out}/demo.gif"]
 ```
+
+The [image](image/Dockerfile) has bun, ffmpeg, jq, ttyd and Chromium for this repository's Playwright version.
+`install-opencode <version>` downloads the one OpenCode build that fits the CPU.
 
 The recorder finds Chromium in `/opt/ms-playwright` on its own when `PLAYWRIGHT_BROWSERS_PATH` is not set.
 
