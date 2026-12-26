@@ -35,7 +35,7 @@ jobs:
             bun install --frozen-lockfile > /dev/null
             bunx playwright install --only-shell chromium
             chown -R 1001:1001 /work' "$OPENCODE_VERSION"
-          docker commit --quiet setup recorded
+          docker commit setup recorded
           docker run --rm --init --user 1001:1001 --cap-drop ALL --network none -e HOME=/tmp -v "$PWD:/work" -w /work/example recorded bash -ec '
             opencode --version
             bun ../src/cli.ts record --out demo.gif --step "type hello" --step "expect hello"
