@@ -1,6 +1,6 @@
 # What a tidy demo extra needs besides OpenCode and the plugin, so its setup downloads less.
 # Built from the repository root: docker build -f image/Dockerfile .
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends ca-certificates curl ffmpeg git jq procps > /dev/null \
